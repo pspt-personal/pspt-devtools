@@ -5,41 +5,12 @@ import { resolve, sep } from 'node:path'
 import { createError, defineEventHandler, getHeader, getRequestIP, readBody } from 'h3'
 import { useRuntimeConfig } from '#imports'
 
-type EditorId =
-  | 'cursor'
-  | 'windsurf'
-  | 'code-insiders'
-  | 'code'
-  | 'zed'
-  | 'webstorm'
-  | 'subl'
-
-interface EditorSpec {
-  id: EditorId
-  label: string
-  cli: string[]
-  macApp: string
-  macBin: string
-  winProcesses: string[]
-  winPaths: string[]
-  linuxWmClass: string
-  protocol?: string
-  getArgs: (file: string, line: number, col: number) => string[]
-}
-
-interface OpenBody {
-  file?: string
-  line?: number
-  column?: number
-  editor?: string
-}
-
 const LOCAL_APP = process.env.LOCALAPPDATA || ''
 const PROG_FILES = process.env.ProgramFiles || 'C:\\Program Files'
 const PROG_FILES_X86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)'
 const HOME = homedir()
 
-const EDITORS: EditorSpec[] = [
+const EDITORS = [
   {
     id: 'cursor',
     label: 'Cursor',
@@ -137,9 +108,9 @@ const EDITORS: EditorSpec[] = [
   },
 ]
 
-const EDITOR_MAP = new Map<string, EditorSpec>(EDITORS.map((e) => [e.id, e]))
+const EDITOR_MAP = new Map(EDITORS.map((e) => [e.id, e]))
 
-function findOnPath(cmd: string): string | null {
+function findOnPath(cmd) {
   try {
     const tool = process.platform === 'win32' ? 'where.exe' : 'which'
     const out = execFileSync(tool, [cmd], {
@@ -166,7 +137,7 @@ function findOnPath(cmd: string): string | null {
   }
 }
 
-function findEditorBinary(spec: EditorSpec): string | null {
+function findEditorBinary(spec) {
   if (process.platform === 'win32') {
     for (const p of spec.winPaths) {
       if (p && existsSync(p)) return p
@@ -204,7 +175,7 @@ function findEditorBinary(spec: EditorSpec): string | null {
   return null
 }
 
-function detectRunningEditor(): EditorSpec | null {
+function detectRunningEditor() {
   const envEditor = (
     process.env.LAUNCH_EDITOR ||
     process.env.VISUAL ||
@@ -268,7 +239,7 @@ function detectRunningEditor(): EditorSpec | null {
   return null
 }
 
-function focusEditorWindow(spec: EditorSpec) {
+function focusEditorWindow(spec) {
   if (process.platform === 'darwin') {
     spawn('open', ['-a', spec.macApp], { detached: true, stdio: 'ignore' }).unref()
     return
@@ -311,7 +282,7 @@ function focusEditorWindow(spec: EditorSpec) {
   }
 }
 
-function launchBinary(bin: string, args: string[]) {
+function launchBinary(bin, args) {
   if (process.platform === 'win32' && /\.(cmd|bat)$/i.test(bin)) {
     const cmdLine = `""${bin}" ${args.map((a) => `"${a}"`).join(' ')}"`
     spawn('cmd.exe', ['/d', '/s', '/c', cmdLine], {
@@ -330,7 +301,7 @@ function launchBinary(bin: string, args: string[]) {
   }).unref()
 }
 
-function launchViaProtocol(spec: EditorSpec, fullPath: string, line: number, col: number): boolean {
+function launchViaProtocol(spec, fullPath, line, col) {
   if (!spec.protocol) return false
 
   const encodedPath = fullPath
@@ -374,7 +345,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 403, message: 'Local development only' })
   }
 
-  const body = await readBody<OpenBody>(event).catch((): OpenBody => ({}))
+  const body = await readBody(event).catch(() => ({}))
   const rawFile = String(body?.file ?? '').trim()
 
   if (!rawFile) {
@@ -405,8 +376,12 @@ export default defineEventHandler(async (event) => {
   const requested = String(body?.editor ?? 'auto').trim().toLowerCase()
   const spec =
     requested !== 'auto' && EDITOR_MAP.has(requested)
-      ? EDITOR_MAP.get(requested)!
-      : detectRunningEditor() || EDITOR_MAP.get('code')!
+      ? EDITOR_MAP.get(requested)
+      : detectRunningEditor() || EDITOR_MAP.get('code')
+
+  if (!spec) {
+    throw createError({ statusCode: 500, message: 'No supported editor configured.' })
+  }
 
   const bin = findEditorBinary(spec)
   if (bin) {

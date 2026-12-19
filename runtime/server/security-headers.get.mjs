@@ -45,13 +45,13 @@ export default defineEventHandler(async (event) => {
       redirect: 'manual',
     })
 
-    const headers: Record<string, string | null> = {}
+    const headers = {}
     for (const name of SECURITY_HEADERS) {
       headers[name] = res.headers.get(name)
     }
 
     return { ok: true, status: res.status, headers }
-  } catch (err: unknown) {
+  } catch (err) {
     throw createError({
       statusCode: 500,
       message: err instanceof Error ? err.message : 'Failed to inspect headers',
