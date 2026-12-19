@@ -19,6 +19,9 @@ export default defineNuxtModule({
 
     const { resolve } = createResolver(import.meta.url)
 
+    // Ensure raw .ts/.vue files inside node_modules/pspt-devtools are transpiled
+    nuxt.options.build.transpile.push(DEVTOOLS_CONFIG.name)
+
     // Pass real project rootDir to local server handlers
     nuxt.options.runtimeConfig.psptDevtoolsRootDir = nuxt.options.rootDir
 
